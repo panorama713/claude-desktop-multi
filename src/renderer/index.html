@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self';" />
+    <title>Claude 계정 관리자</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-main">
+        <h1>Claude 계정 관리자</h1>
+        <p id="locator-status" class="locator">확인 중…</p>
+      </div>
+      <div class="topbar-actions">
+        <button id="refresh-btn" class="btn btn-ghost" title="상태 새로고침">새로고침</button>
+        <button id="new-btn" class="btn btn-primary">+ 새 프로필</button>
+      </div>
+    </header>
+
+    <main>
+      <div id="deeplink-banner" class="banner" hidden>
+        <div class="banner-text">
+          <strong></strong>
+          <p></p>
+        </div>
+        <div class="banner-actions">
+          <button id="deeplink-fix" class="btn btn-primary"></button>
+          <button id="deeplink-settings" class="btn" hidden>Windows 설정 열기</button>
+        </div>
+      </div>
+
+      <ul id="profile-list" class="profile-list"></ul>
+      <p id="empty-hint" class="empty-hint" hidden>
+        아직 추가 프로필이 없습니다. <strong>+ 새 프로필</strong>로 다른 계정을 추가하세요.
+      </p>
+    </main>
+
+    <!-- 새 프로필 만들기 -->
+    <dialog id="new-dialog" class="dialog">
+      <form method="dialog" id="new-form">
+        <h2>새 프로필</h2>
+
+        <label class="field">
+          <span>이름</span>
+          <input id="new-name" type="text" placeholder="예: 회사 계정" maxlength="40" required />
+        </label>
+
+        <label class="field">
+          <span>설정 가져오기</span>
+          <select id="new-clone"></select>
+        </label>
+
+        <p class="field-note">
+          선택한 프로필의 MCP 서버·테마·언어 등 <strong>기능 설정만</strong> 복사합니다.
+          로그인 정보와 대화 기록은 복사되지 않으므로, 실행하면 새로 로그인하게 됩니다.
+        </p>
+
+        <div class="dialog-actions">
+          <button type="button" id="new-cancel" class="btn">취소</button>
+          <button type="submit" class="btn btn-primary">만들기</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- 프로필 상세 / 관리 -->
+    <dialog id="detail-dialog" class="dialog">
+      <div id="detail-body"></div>
+      <div class="dialog-actions">
+        <button type="button" id="detail-close" class="btn">닫기</button>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>
