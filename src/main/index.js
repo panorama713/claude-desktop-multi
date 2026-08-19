@@ -66,19 +66,24 @@ async function routeDeepLink(url) {
   }
 
   try {
-    deepLink.forward(pick.profile, url);
+    await deepLink.forward(pick.profile, url);
   } catch (err) {
     dialog.showErrorBox('딥링크 전달 실패', err.message);
   }
 }
 
-function launchBySlug(slug) {
+async function launchBySlug(slug) {
   const profile = profileStore.list().find((p) => p.slug === slug);
-  if (!profile) return false;
+  if (!profile) {
+    dialog.showErrorBox('실행 실패', `"${slug}" 프로필을 찾을 수 없습니다.`);
+    return false;
+  }
   try {
-    launcher.launch(profile);
+    await launcher.launch(profile);
     return true;
-  } catch {
+  } catch (err) {
+    // 바로가기로 들어온 경로에는 창이 없다. 대화상자가 유일한 전달 수단이다.
+    dialog.showErrorBox('실행 실패', err.message || String(err));
     return false;
   }
 }
@@ -122,7 +127,7 @@ if (!gotLock) {
 
     const slug = parseLaunchTarget(argv);
     if (slug) {
-      launchBySlug(slug);
+      await launchBySlug(slug);
       return;
     }
     if (mainWindow) {
@@ -145,7 +150,7 @@ if (!gotLock) {
     const slug = parseLaunchTarget(process.argv);
     if (slug) {
       // 바로가기 경로: 창 없이 실행만 하고 종료.
-      launchBySlug(slug);
+      await launchBySlug(slug);
       app.quit();
       return;
     }

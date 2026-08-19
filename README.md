@@ -14,6 +14,12 @@ Claude Desktop은 Electron 앱이라 `--user-data-dir` 플래그를 지원합니
 Claude.exe --user-data-dir="C:\Users\<사용자>\ClaudeMulti\profiles\<slug>"
 ```
 
+다만 이 플래그를 붙여 `Claude.exe`를 직접 실행할 수는 없습니다.
+Store(MSIX)로 설치된 Claude는 `C:\Program Files\WindowsApps\...` 아래에 있고,
+그 경로의 exe는 파일 권한이 있어도 `CreateProcess`가 거부합니다
+(Node에서는 `spawn EPERM`). 패키지 앱은 identity를 붙여줄 앱 모델을 거쳐야 뜨기 때문입니다.
+그래서 실행은 `shell:AppsFolder\<AUMID>`로 활성화하고, 인자는 이 경로가 그대로 넘겨줍니다.
+
 이 도구는 그 위에 프로필 관리, 실행 상태 추적, 설정 복제, 디스크 공유를 얹은 것입니다.
 
 ## 시작하기
@@ -93,9 +99,10 @@ src/
 ├─ main/
 │  ├─ index.js         Electron 메인, IPC 배선, --launch <slug> 라우팅
 │  ├─ paths.js         경로 상수와 비교용 정규화
-│  ├─ appLocator.js    Claude.exe 동적 탐색 (MSIX 업데이트 내성)
+│  ├─ appLocator.js    Claude.exe·AUMID 동적 탐색 (MSIX 업데이트 내성)
+│  ├─ appLaunch.js     프로세스 생성 (MSIX는 앱 모델, 그 외는 직접 spawn)
 │  ├─ profileStore.js  profiles.json 레지스트리 (원자적 쓰기)
-│  ├─ launcher.js      detached spawn
+│  ├─ launcher.js      프로필 → 실행 인자 조립
 │  ├─ instances.js     실행 인스턴스 탐지 / 종료 / 포커스
 │  ├─ cloneConfig.js   기능 설정만 복제
 │  ├─ diskLink.js      정션 링크 생성/해제
@@ -126,6 +133,14 @@ src/
 업데이트마다 바뀝니다. 경로를 캐시에 박지 않고 실행할 때마다 다시 찾습니다.
 바로가기도 `Claude.exe`가 아니라 이 관리 앱을 가리키게 하고, 아이콘도 앱에 동봉된 것을 써서
 업데이트에 안 깨지게 했습니다.
+
+**MSIX exe는 직접 띄울 수 없음.** `WindowsApps` 아래 exe는 `BUILTIN\Users`에 Read&Execute가
+있어도 `CreateProcess`가 `ERROR_ACCESS_DENIED`로 막습니다 — Node에서 `spawn EPERM`으로 보이던
+그 오류입니다. 그런데 `explorer.exe shell:AppsFolder\...`나 `claude://` 프로토콜은 인자를 못
+넘기니, 프로필 분리의 전부인 `--user-data-dir`이 죽습니다. 인자를 살리면서 앱 모델을 거치는
+길은 `Start-Process -FilePath 'shell:AppsFolder\<AUMID>' -ArgumentList ...` 하나였습니다.
+셸이 프로세스를 만들기 때문에 PID는 돌려받지 못하지만, 실행 상태는 어차피 `--user-data-dir`로
+다시 조회하므로 문제되지 않습니다.
 
 **정션이 막히는 환경.** 일부 시스템에서는 `AppData` 트리 전체(`AppData\Local\Temp` 제외)가
 리파스 포인트 통과를 막습니다. 정션 생성은 성공하는데 읽으려 하면 `ENOENT`가 나서,
@@ -177,7 +192,7 @@ src/
   구독을 우회하지 않습니다.
 - 추가 계정 로그인에는 위의 "추가 계정 로그인" 설정이 필요합니다. 안 하면 로그인이
   완료되지 않습니다.
-- 보조 인스턴스는 MSIX 패키지 정체성 없이 실행되므로 일부 OS 알림 연동이 제한될 수
-  있습니다. 기본 계정은 정상 경로로 실행되므로 영향이 없습니다.
+- MSIX 설치본에서는 실행이 앱 모델(`shell:AppsFolder`)을 거치기 때문에 PID를 즉시 알 수
+  없습니다. 실행 표시는 다음 상태 조회(최대 5초)에서 붙습니다.
 - 실행 상태 조회에 PowerShell을 쓰기 때문에 5초마다 짧게 프로세스가 하나 뜹니다.
   창이 가려져 있으면 폴링을 멈춥니다.

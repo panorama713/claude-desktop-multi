@@ -1,6 +1,6 @@
 {
   "name": "claude-desktop-multi",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Claude Desktop을 계정별 독립 프로필로 여러 개 동시에 실행하는 관리 도구",
   "main": "src/main/index.js",

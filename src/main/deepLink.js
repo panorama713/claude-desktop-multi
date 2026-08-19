@@ -6,6 +6,7 @@ const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 
 const appLocator = require('./appLocator');
+const appLaunch = require('./appLaunch');
 const profileStore = require('./profileStore');
 const instances = require('./instances');
 const { ROOT } = require('./paths');
@@ -329,17 +330,17 @@ async function pickTarget() {
  * URL을 지정한 프로필의 Claude로 전달한다.
  * 그 프로필이 이미 떠 있으면 단일 인스턴스 잠금이 argv를 기존 창으로 넘겨준다.
  */
-function forward(profile, url) {
-  const exe = appLocator.resolve({ force: true });
-  if (!exe) throw new Error('Claude Desktop 실행 파일을 찾을 수 없습니다.');
+async function forward(profile, url) {
+  const app = appLocator.resolveApp({ force: true });
+  if (!app) throw new Error('Claude Desktop 실행 파일을 찾을 수 없습니다.');
 
   const args = [];
   if (!profile.builtin) args.push(`--user-data-dir=${profile.dir}`);
   args.push(url);
 
-  const child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: false });
-  child.unref();
-  return { profile: profile.name, exe, args };
+  // MSIX 설치본은 exe를 직접 띄울 수 없다. appLaunch가 설치 형태를 보고 방법을 고른다.
+  await appLaunch.start(app, args);
+  return { profile: profile.name, exe: app.exePath, args };
 }
 
 module.exports = {
