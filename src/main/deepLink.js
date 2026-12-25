@@ -55,19 +55,36 @@ const PROGID_CMD_KEY = `HKCU\\SOFTWARE\\Classes\\${PROGID}\\shell\\open\\command
 
 /* --------------------------- 레지스트리 읽기/쓰기 --------------------------- */
 
-async function readHandler() {
+/**
+ * reg.exe 출력을 해석한다. 한글 Windows에서는 CP949로 나오므로 UTF-8로만 읽으면
+ * 한글 사용자 이름이 든 경로가 깨져서, 등록한 명령이 늘 옛것(stale)으로 보인다.
+ */
+function decodeConsole(buffer) {
   try {
-    const { stdout } = await execFileAsync('reg.exe', ['query', REG_CMD_KEY, '/ve'], {
-      encoding: 'utf8',
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('euc-kr').decode(buffer);
+  }
+}
+
+/** 키의 기본값을 읽는다. 없으면 null. */
+async function readDefaultValue(key) {
+  try {
+    const { stdout } = await execFileAsync('reg.exe', ['query', key, '/ve'], {
+      encoding: 'buffer',
       windowsHide: true,
       timeout: 10_000,
     });
     // "    (기본값)    REG_SZ    "C:\...\Claude.exe" "%1"" 형태에서 값만 뽑는다.
-    const match = /REG_SZ\s+(.*)$/m.exec(stdout);
+    const match = /REG_SZ\s+(.*)$/m.exec(decodeConsole(stdout));
     return match ? match[1].trim() : null;
   } catch {
     return null;
   }
+}
+
+function readHandler() {
+  return readDefaultValue(REG_CMD_KEY);
 }
 
 async function writeHandler(command) {
@@ -191,19 +208,7 @@ async function status(isPackaged, execPath) {
   const current = await readHandler();
   const ours = ownCommand(isPackaged, execPath);
   const choice = await isDefaultHandler();
-
-  let candidateCommand = null;
-  try {
-    const { stdout } = await execFileAsync('reg.exe', ['query', PROGID_CMD_KEY, '/ve'], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 10_000,
-    });
-    const m = /REG_SZ\s+(.*)$/m.exec(stdout);
-    candidateCommand = m ? m[1].trim() : null;
-  } catch {
-    candidateCommand = null;
-  }
+  const candidateCommand = await readDefaultValue(PROGID_CMD_KEY);
 
   return {
     current,
@@ -356,5 +361,6 @@ module.exports = {
   forward,
   isLoggedIn,
   ownCommand,
+  decodeConsole,
   readHandler,
 };

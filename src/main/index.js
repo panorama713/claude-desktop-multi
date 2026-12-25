@@ -47,7 +47,8 @@ async function routeDeepLink(url) {
   let pick;
   try {
     pick = await deepLink.pickTarget();
-  } catch {
+  } catch (err) {
+    dialog.showErrorBox('로그인 콜백 전달 실패', err.message || String(err));
     return;
   }
 
@@ -73,12 +74,9 @@ async function routeDeepLink(url) {
 }
 
 async function launchBySlug(slug) {
-  const profile = profileStore.list().find((p) => p.slug === slug);
-  if (!profile) {
-    dialog.showErrorBox('실행 실패', `"${slug}" 프로필을 찾을 수 없습니다.`);
-    return false;
-  }
   try {
+    const profile = profileStore.list().find((p) => p.slug === slug);
+    if (!profile) throw new Error(`"${slug}" 프로필을 찾을 수 없습니다.`);
     await launcher.launch(profile);
     return true;
   } catch (err) {
@@ -203,8 +201,13 @@ handle('deeplink:openSettings', async () => {
 
 handle('profiles:list', async () => {
   const profiles = profileStore.list();
-  const status = await instances.statusByProfile(profiles);
-  return profiles.map((p) => ({ ...p, ...status[p.id] }));
+  try {
+    const status = await instances.statusByProfile(profiles);
+    return profiles.map((p) => ({ ...p, ...status[p.id] }));
+  } catch (err) {
+    // 상태를 모르는 것과 정지된 것은 다르다. 목록은 보여주되 모른다고 표시한다.
+    return profiles.map((p) => ({ ...p, running: false, pids: [], statusError: err.message }));
+  }
 });
 
 handle('profiles:launch', async (id) => {
