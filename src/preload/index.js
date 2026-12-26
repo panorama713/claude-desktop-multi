@@ -30,4 +30,12 @@ contextBridge.exposeInMainWorld('api', {
   setSharing: (id, enabled) => invoke('profiles:sharing', id, enabled),
   sharingStatus: (id) => invoke('profiles:sharingStatus', id),
   createShortcut: (id) => invoke('profiles:createShortcut', id),
+
+  handoffTarget: () => invoke('handoff:target'),
+  handoffSetTarget: (target) => invoke('handoff:setTarget', target),
+  handoffSetup: () => invoke('handoff:setup'),
+  handoffList: (source) => invoke('handoff:list', source),
+  handoffPreview: (source, path) => invoke('handoff:preview', source, path),
+  handoffStart: (opts) => invoke('handoff:start', opts),
+  handoffCopy: (message) => invoke('handoff:copy', message),
 });

@@ -60,7 +60,11 @@ async function startViaAppModel(aumid, args) {
   // 인자가 없으면 -ArgumentList를 아예 빼야 한다. 빈 문자열은 Start-Process가 거부한다.
   if (cmdline) parts.push("-ArgumentList '" + psQuote(cmdline) + "'");
 
-  await runPowerShell("$ErrorActionPreference = 'Stop'; " + parts.join(' '));
+  // 오류 문구가 한글로 오므로 인코딩을 맞춰야 실패 창에서 읽을 수 있다.
+  const setup =
+    '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; ' +
+    "$ErrorActionPreference = 'Stop'; ";
+  await runPowerShell(setup + parts.join(' '));
   return { pid: null, via: 'appModel' };
 }
 

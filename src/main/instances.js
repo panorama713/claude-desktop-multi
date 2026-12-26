@@ -22,7 +22,11 @@ const execFileAsync = promisify(execFile);
  *    실행 파일 경로로 배제한다.
  */
 
+// 출력 인코딩을 UTF-8로 고정한다. 한글 Windows의 기본값(CP949)으로 받으면 사용자 이름에
+// 한글이 있을 때 경로가 깨져서, 실행 중인 프로필이 '정지됨'으로 보인다.
 const PS_QUERY = [
+  "$ErrorActionPreference = 'Stop';",
+  '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false;',
   "$procs = @(Get-CimInstance Win32_Process -Filter \"Name='Claude.exe'\" |",
   'Select-Object ProcessId, CommandLine, ExecutablePath);',
   'ConvertTo-Json -InputObject $procs -Compress -Depth 3',
@@ -36,15 +40,64 @@ function runPowerShell(script, timeout = 20_000) {
   );
 }
 
-/** --user-data-dir 값을 뽑는다. 인용부호가 있을 수도, 없을 수도 있다(둘 다 실제로 관측됨). */
+/** 커맨드라인을 Windows(CommandLineToArgvW)와 같은 규칙으로 인자 배열로 나눈다. */
+function splitCommandLine(commandLine) {
+  const args = [];
+  let current = '';
+  let inQuotes = false;
+  let started = false;
+  const s = String(commandLine || '');
+
+  for (let i = 0; i < s.length; i++) {
+    let backslashes = 0;
+    while (s[i] === '\\') {
+      backslashes++;
+      i++;
+    }
+    if (backslashes) {
+      started = true;
+      // 백슬래시는 바로 뒤에 따옴표가 올 때만 이스케이프로 쓰인다.
+      if (s[i] === '"') {
+        current += '\\'.repeat(Math.floor(backslashes / 2));
+        if (backslashes % 2) {
+          current += '"';
+          continue;
+        }
+      } else {
+        current += '\\'.repeat(backslashes);
+      }
+      if (i >= s.length) break;
+    }
+
+    const ch = s[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      started = true;
+    } else if (!inQuotes && (ch === ' ' || ch === '\t')) {
+      if (started) args.push(current);
+      current = '';
+      started = false;
+    } else {
+      current += ch;
+      started = true;
+    }
+  }
+  if (started) args.push(current);
+  return args;
+}
+
+/**
+ * --user-data-dir 값을 뽑는다. 경로에 공백이 있으면 인용부호가 인자 전체를 감싸기도 하고
+ * ("--user-data-dir=C:\a b") 값만 감싸기도 한다(--user-data-dir="C:\a b").
+ */
 function extractUserDataDir(commandLine) {
-  const match = /--user-data-dir=(?:"([^"]*)"|([^\s"]+))/.exec(commandLine || '');
-  if (!match) return null;
-  return match[1] !== undefined ? match[1] : match[2];
+  const prefix = '--user-data-dir=';
+  const arg = splitCommandLine(commandLine).find((a) => a.startsWith(prefix));
+  return arg ? arg.slice(prefix.length) || null : null;
 }
 
 function isMainProcess(commandLine) {
-  return !!commandLine && !commandLine.includes('--type=');
+  return !!commandLine && !splitCommandLine(commandLine).some((a) => a.startsWith('--type='));
 }
 
 /** 데스크톱 앱이 아니라 번들된 Claude Code CLI인지 판별한다. */
@@ -57,25 +110,20 @@ function isBundledCli(executablePath) {
 
 /**
  * 현재 떠 있는 메인 프로세스 목록을 반환한다.
+ *
+ * 조회에 실패하면 예외를 던진다. 빈 목록으로 넘기면 "모두 정지됨"으로 읽혀서
+ * 켜져 있는 프로필의 삭제까지 허용된다. 떠 있는 프로세스가 없으면 '[]'가 온다.
  * @returns {Promise<Array<{pid:number, dir:string}>>} dir은 정규화된 userData 경로
  */
 async function listRunning() {
-  let stdout;
-  try {
-    ({ stdout } = await runPowerShell(PS_QUERY));
-  } catch {
-    // 프로세스가 하나도 없거나 조회에 실패한 경우. 빈 목록으로 취급한다.
-    return [];
-  }
-
-  const text = (stdout || '').trim();
-  if (!text) return [];
-
   let parsed;
   try {
-    parsed = JSON.parse(text);
-  } catch {
-    return [];
+    const { stdout } = await runPowerShell(PS_QUERY);
+    parsed = JSON.parse(stdout);
+  } catch (err) {
+    throw new Error('Claude 실행 상태를 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.', {
+      cause: err,
+    });
   }
 
   // ConvertTo-Json은 원소가 하나면 배열을 벗겨버리는 경우가 있어 방어한다.
@@ -157,6 +205,7 @@ module.exports = {
   statusByProfile,
   stop,
   focus,
+  splitCommandLine,
   extractUserDataDir,
   isMainProcess,
   isBundledCli,

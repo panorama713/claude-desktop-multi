@@ -98,7 +98,12 @@ function buildRow(profile) {
 
   const status = document.createElement('span');
   status.className = 'badge' + (profile.running ? ' running' : '');
-  status.textContent = profile.running ? `실행 중 (PID ${profile.pids[0]})` : '정지됨';
+  if (profile.statusError) {
+    status.textContent = '상태 확인 실패';
+    status.title = profile.statusError;
+  } else {
+    status.textContent = profile.running ? `실행 중 (PID ${profile.pids[0]})` : '정지됨';
+  }
   nameRow.append(status);
 
   if (profile.shared && profile.shared.length) {

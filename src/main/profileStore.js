@@ -11,6 +11,7 @@ const { PROFILES_DIR, REGISTRY_FILE, ROOT, DEFAULT_PROFILE_DIR } = require('./pa
  */
 
 const REGISTRY_VERSION = 1;
+const BACKUP_FILE = REGISTRY_FILE + '.bak';
 
 /** 기본 계정은 Claude가 원래 쓰던 %APPDATA%\Claude를 그대로 가리키는 가상 프로필. 삭제 불가. */
 const DEFAULT_PROFILE = Object.freeze({
@@ -56,23 +57,73 @@ function uniqueSlug(name, taken) {
   return `${base}-${crypto.randomBytes(3).toString('hex')}`;
 }
 
-function readRegistry() {
+/** 레지스트리 내용을 해석한다. 형식이 맞지 않으면 null. */
+function parseRegistry(raw) {
   try {
-    const raw = fs.readFileSync(REGISTRY_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.profiles)) throw new Error('malformed');
-    return parsed;
+    const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')); // 메모장이 붙이는 BOM은 무시한다
+    return parsed && Array.isArray(parsed.profiles) ? parsed : null;
   } catch {
-    return { version: REGISTRY_VERSION, profiles: [] };
+    return null;
   }
 }
 
-/** 원자적 쓰기. 임시 파일에 쓰고 rename해서 중간에 죽어도 레지스트리가 깨지지 않게 한다. */
+/** 파일이 없으면 null. 잠김·권한 같은 다른 오류는 "없음"과 다르므로 그대로 던진다. */
+function readIfExists(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+/**
+ * 깨진 레지스트리를 빈 목록으로 취급하면 다음 저장 때 기존 프로필이 전부 목록에서 사라진다.
+ * 백업으로 되살리고, 그것도 안 되면 멈춘다. 깨진 파일은 지우지 않고 옆에 남겨 둔다.
+ */
+function readRegistry() {
+  const raw = readIfExists(REGISTRY_FILE);
+  const backupRaw = raw === null || !parseRegistry(raw) ? readIfExists(BACKUP_FILE) : null;
+
+  if (raw === null && backupRaw === null) return { version: REGISTRY_VERSION, profiles: [] };
+
+  const current = raw === null ? null : parseRegistry(raw);
+  if (current) return current;
+
+  const backup = backupRaw === null ? null : parseRegistry(backupRaw);
+  if (!backup) {
+    throw new Error(
+      `프로필 목록 파일을 읽을 수 없습니다: ${REGISTRY_FILE}\n` +
+        '프로필 폴더는 그대로 있습니다. 이 파일을 고치거나 다른 곳으로 옮긴 뒤 다시 실행해 주세요.'
+    );
+  }
+
+  if (raw !== null) fs.renameSync(REGISTRY_FILE, `${REGISTRY_FILE}.broken-${Date.now()}`);
+  writeAtomic(REGISTRY_FILE, backup);
+  return backup;
+}
+
+/** 원자적 쓰기. 디스크까지 내려쓴 뒤 rename해서 전원이 꺼져도 빈 파일이 남지 않게 한다. */
+function writeAtomic(file, data) {
+  const tmp = file + '.tmp';
+  const fd = fs.openSync(tmp, 'w');
+  try {
+    fs.writeFileSync(fd, JSON.stringify(data, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+}
+
 function writeRegistry(data) {
   ensureRoot();
-  const tmp = REGISTRY_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, REGISTRY_FILE);
+  writeAtomic(REGISTRY_FILE, data);
+  try {
+    writeAtomic(BACKUP_FILE, data);
+  } catch {
+    // 본 파일은 이미 저장됐다. 백업 실패로 작업을 막지 않는다.
+  }
 }
 
 /** 기본 계정을 맨 앞에 둔 전체 프로필 목록. */
