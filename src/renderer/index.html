@@ -14,6 +14,7 @@
       </div>
       <div class="topbar-actions">
         <button id="refresh-btn" class="btn btn-ghost" title="상태 새로고침">새로고침</button>
+        <button id="handoff-btn" class="btn">대화 이어받기</button>
         <button id="new-btn" class="btn btn-primary">+ 새 프로필</button>
       </div>
     </header>
@@ -71,8 +72,66 @@
       </div>
     </dialog>
 
+    <!-- 다른 계정으로 이어받기 -->
+    <dialog id="handoff-dialog" class="dialog dialog-wide">
+      <section id="handoff-pick">
+        <h2>이어받을 대화 고르기</h2>
+
+        <div class="segmented" role="group" aria-label="대화가 있는 곳">
+          <button type="button" class="btn" data-source="remote">작업 서버</button>
+          <button type="button" class="btn" data-source="local">이 PC</button>
+        </div>
+
+        <form id="handoff-server" class="server-form">
+          <label class="field">
+            <span>서버 주소</span>
+            <input id="handoff-target" type="text" placeholder="ssh -p 22 me@192.168.0.10" spellcheck="false" />
+          </label>
+          <button type="submit" class="btn">저장</button>
+          <button type="button" id="handoff-setup" class="btn">연결 등록</button>
+        </form>
+
+        <p id="handoff-status" class="handoff-status" role="status"></p>
+        <ul id="handoff-list" class="session-list"></ul>
+
+        <div class="dialog-actions">
+          <button type="button" id="handoff-reload" class="btn">새로고침</button>
+          <button type="button" class="btn" data-close>닫기</button>
+        </div>
+      </section>
+
+      <section id="handoff-review" hidden>
+        <h2>넘길 내용 확인</h2>
+        <p id="handoff-summary" class="handoff-status"></p>
+        <textarea id="handoff-text" class="handoff-text" aria-label="인수인계 내용" spellcheck="false"></textarea>
+        <p class="field-note">
+          이 내용은 고른 계정의 Claude에 전달됩니다. 회사 계정이면 회사 관리자가 볼 수도 있습니다.
+          비밀번호나 키처럼 보이는 값은 가렸지만 <strong>전부 걸러지지는 않으니</strong>, 넘기지 않을 부분은 여기서 지우세요.
+        </p>
+        <label class="field">
+          <span>이어받을 계정</span>
+          <select id="handoff-profile"></select>
+        </label>
+        <div class="dialog-actions">
+          <button type="button" id="handoff-back" class="btn">뒤로</button>
+          <button type="button" id="handoff-start" class="btn btn-primary">이어받기</button>
+        </div>
+      </section>
+
+      <section id="handoff-done" hidden>
+        <h2></h2>
+        <ol id="handoff-steps" class="handoff-steps"></ol>
+        <textarea id="handoff-message" class="handoff-text short" aria-label="첫 메시지" readonly></textarea>
+        <div class="dialog-actions">
+          <button type="button" id="handoff-copy" class="btn">다시 복사</button>
+          <button type="button" class="btn btn-primary" data-close>닫기</button>
+        </div>
+      </section>
+    </dialog>
+
     <div id="toast" class="toast" hidden></div>
 
     <script src="renderer.js"></script>
+    <script src="handoff.js"></script>
   </body>
 </html>

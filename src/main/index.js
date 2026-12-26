@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, shell, dialog } = require('electron');
 
 const appLocator = require('./appLocator');
 const profileStore = require('./profileStore');
@@ -11,6 +11,8 @@ const profileOps = require('./profileOps');
 const diskLink = require('./diskLink');
 const shortcuts = require('./shortcuts');
 const deepLink = require('./deepLink');
+const handoff = require('./handoff');
+const remote = require('./remote');
 
 let mainWindow = null;
 
@@ -308,6 +310,49 @@ handle('profiles:createShortcut', async (id) => {
   if (!profile) throw new Error('프로필을 찾을 수 없습니다.');
   if (profile.builtin) throw new Error('기본 계정은 이미 시작 메뉴에 있습니다.');
   return shortcuts.createDesktopShortcut(profile);
+});
+
+/* ------------------------------ 이어받기 ------------------------------ */
+
+handle('handoff:target', async () => remote.formatTarget(remote.getTarget()));
+
+handle('handoff:setTarget', async (target) => remote.formatTarget(remote.setTarget(target)));
+
+// 비밀번호는 여기서 열리는 터미널에서 ssh가 직접 받는다. 앱은 보지 않는다.
+handle('handoff:setup', async () => {
+  const error = await shell.openPath(await remote.prepareSetup());
+  if (error) throw new Error(error);
+  return true;
+});
+
+handle('handoff:list', async (source) => handoff.list(source));
+
+handle('handoff:preview', async (source, relPath) => handoff.preview(source, relPath));
+
+handle('handoff:start', async ({ source, sessionId, text, profileId }) => {
+  const profile = profileStore.get(profileId);
+  if (!profile) throw new Error('프로필을 찾을 수 없습니다.');
+
+  const file = await handoff.save(source, sessionId, text);
+  const message = handoff.firstMessage(file);
+  clipboard.writeText(message);
+
+  // 파일은 이미 저장됐다. 창을 못 띄워도 직접 열어서 이어갈 수 있으므로 실패로 처리하지 않는다.
+  let launchError = null;
+  try {
+    const status = await instances.statusByProfile([profile]);
+    const pid = status[profile.id].pids[0];
+    if (pid) await instances.focus(pid);
+    else await launcher.launch(profile);
+  } catch (err) {
+    launchError = err.message || String(err);
+  }
+  return { file, message, launchError };
+});
+
+handle('handoff:copy', async (message) => {
+  clipboard.writeText(String(message));
+  return true;
 });
 
 module.exports = { parseLaunchTarget };
